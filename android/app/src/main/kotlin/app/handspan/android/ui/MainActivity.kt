@@ -57,10 +57,7 @@ class MainActivity : ComponentActivity() {
         super.onPause()
     }
 
-    /**
-     * Android 10+ lets only the focused app read the clipboard, so read it whenever we gain
-     * focus: for the clipboard history, and to sync it when sync is on.
-     */
+    /** Android 10+ lets only the focused app read the clipboard, so read it whenever we gain focus. */
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) syncClipboard()

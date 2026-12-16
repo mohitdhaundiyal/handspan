@@ -1,10 +1,7 @@
 import Foundation
 
-/// Recent clipboard texts, newest first, kept in memory only.
-///
-/// Copying a text that is already listed moves it to the top instead of adding a
-/// duplicate. Pinned entries are never evicted or cleared; at most `limit`
-/// unpinned entries are kept.
+/// Recent clipboard texts, newest first. Re-adding a text moves it to the top. At most
+/// `limit` unpinned entries are kept; pinned entries are never evicted or cleared.
 public struct ClipboardHistory: Sendable {
     public struct Entry: Identifiable, Equatable, Sendable {
         public let id: UUID
@@ -52,8 +49,7 @@ public struct ClipboardHistory: Sendable {
         entries.removeAll { !$0.pinned }
     }
 
-    /// Pinned entries first, then the rest; both newest first. Filters by a
-    /// case-insensitive substring when `query` is not blank.
+    /// Pinned entries first, then the rest, matching `query` case-insensitively.
     public func visible(matching query: String = "") -> [Entry] {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
         let matches = q.isEmpty ? entries : entries.filter { $0.text.localizedCaseInsensitiveContains(q) }

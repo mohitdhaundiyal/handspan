@@ -4,7 +4,7 @@ import HandspanCore
 import ServiceManagement
 import UserNotifications
 
-/// Something sent from a device, shown under "Recent". Clipboard syncs go to the clipboard history instead.
+/// Something that arrived from a device, shown under "Recent".
 struct RecentItem: Identifiable {
     enum Kind { case text(String), link(URL), file(URL) }
     let id = UUID()
@@ -101,7 +101,6 @@ final class AppModel: ObservableObject, HostDelegate {
 
     // MARK: Clipboard history
 
-    /// Puts a history entry back on the clipboard and syncs it like a normal copy.
     func recopy(_ entry: ClipboardHistory.Entry) {
         watcher.write(entry.text)
         history.add(entry.text, source: entry.source)

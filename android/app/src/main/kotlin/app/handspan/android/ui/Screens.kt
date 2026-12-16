@@ -398,7 +398,6 @@ private fun SectionTitle(text: String, modifier: Modifier = Modifier) {
 
 private const val HISTORY_COLLAPSED = 5
 
-/** A clipboard history entry: tap to copy it again, pin it, or delete it from the menu. */
 @Composable
 private fun HistoryRow(entry: ClipboardHistory.Entry) {
     val context = LocalContext.current

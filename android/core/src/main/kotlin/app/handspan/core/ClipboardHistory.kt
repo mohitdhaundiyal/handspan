@@ -3,12 +3,8 @@ package app.handspan.core
 import java.util.UUID
 
 /**
- * Recent clipboard texts, newest first, kept in memory only. Immutable: every change
- * returns a new history, so it fits in a StateFlow.
- *
- * Copying a text that is already listed moves it to the top instead of adding a
- * duplicate. Pinned entries are never evicted or cleared; at most [limit] unpinned
- * entries are kept.
+ * Recent clipboard texts, newest first. Re-adding a text moves it to the top. At most
+ * [limit] unpinned entries are kept; pinned entries are never evicted or cleared.
  */
 data class ClipboardHistory(val entries: List<Entry> = emptyList(), val limit: Int = DEFAULT_LIMIT) {
     /** [source] is null for this device, else the paired device's name. */
@@ -36,10 +32,7 @@ data class ClipboardHistory(val entries: List<Entry> = emptyList(), val limit: I
     /** Removes every unpinned entry. */
     fun clear(): ClipboardHistory = copy(entries = entries.filter { it.pinned })
 
-    /**
-     * Pinned entries first, then the rest; both newest first. Filters by a
-     * case-insensitive substring when [query] is not blank.
-     */
+    /** Pinned entries first, then the rest, matching [query] case-insensitively. */
     fun visible(query: String = ""): List<Entry> {
         val q = query.trim()
         val matches = if (q.isEmpty()) entries else entries.filter { it.text.contains(q, ignoreCase = true) }

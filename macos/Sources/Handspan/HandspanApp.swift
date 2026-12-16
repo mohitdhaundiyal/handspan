@@ -252,8 +252,6 @@ struct RecentRow: View {
     }
 }
 
-/// Recent clipboard texts from this Mac and the paired devices. Collapsed it shows
-/// the newest few; expanded it adds search and scrolls through the rest.
 struct ClipboardHistoryView: View {
     @EnvironmentObject var model: AppModel
     private static let collapsedCount = 3

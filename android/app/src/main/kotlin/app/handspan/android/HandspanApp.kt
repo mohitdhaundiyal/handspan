@@ -40,7 +40,7 @@ class HandspanApp : Application() {
 
 val Context.handspan: Handspan get() = (applicationContext as HandspanApp).handspan
 
-/** Something the Mac sent, shown on the home screen. Clipboard syncs go to the clipboard history instead. */
+/** Something that arrived from the Mac, shown on the home screen. */
 data class Received(val id: String = UUID.randomUUID().toString(), val kind: Kind, val text: String, val file: ReceivedFile? = null) {
     enum class Kind { TEXT, LINK, FILE }
 }
@@ -80,7 +80,7 @@ class Handspan(private val app: Application) {
     val transfers: StateFlow<List<TransferProgress>> = _transfers.asStateFlow()
     private val _received = MutableStateFlow<List<Received>>(emptyList())
     val received: StateFlow<List<Received>> = _received.asStateFlow()
-    /** In memory only: cleared when the process ends. */
+    /** In memory only. */
     private val _history = MutableStateFlow(ClipboardHistory())
     val history: StateFlow<ClipboardHistory> = _history.asStateFlow()
     private val _offers = MutableStateFlow<List<PendingOffer>>(emptyList())
@@ -164,7 +164,7 @@ class Handspan(private val app: Application) {
         client.setClipboardSync(enabled)
     }
 
-    /** Automatic path: called while Handspan has focus and the clipboard changed. Syncs only if sync is on. */
+    /** Automatic path: called while Handspan has focus and the clipboard changed. */
     fun clipboardChanged(text: String) {
         record(text, source = null)
         client.localClipboardChanged(text)
@@ -205,13 +205,11 @@ class Handspan(private val app: Application) {
         clipboard.setPrimaryClip(ClipData.newPlainText(CLIP_LABEL, text))
     }
 
-    /** Copies text the Mac sent (a "Copy" button) and records it in the history. */
     fun copyText(text: String) {
         copyToClipboard(text)
         record(text, source = null)
     }
 
-    /** Puts a history entry back on the clipboard and syncs it like a normal copy. */
     fun recopy(entry: ClipboardHistory.Entry) {
         copyToClipboard(entry.text)
         _history.update { it.add(entry.text, entry.source) }
@@ -222,7 +220,7 @@ class Handspan(private val app: Application) {
     fun removeFromHistory(entry: ClipboardHistory.Entry) = _history.update { it.remove(entry.id) }
     fun clearHistory() = _history.update { it.clear() }
 
-    /** Skips a repeat of the newest entry: the app re-reads the clipboard every time it regains focus. */
+    /** The clipboard is re-read on every focus change, so skip a repeat of the newest entry. */
     private fun record(text: String, source: String?) {
         _history.update { h -> if (h.entries.firstOrNull()?.text == text) h else h.add(text, source) }
     }
