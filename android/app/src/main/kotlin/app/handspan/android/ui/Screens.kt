@@ -7,6 +7,8 @@ import android.text.format.Formatter
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import android.text.format.DateUtils
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -28,11 +30,15 @@ import androidx.compose.material.icons.automirrored.filled.Notes
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AttachFile
-import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.PhoneAndroid
+import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -74,6 +80,7 @@ import app.handspan.android.HandspanService
 import app.handspan.android.Received
 import app.handspan.android.UiEvent
 import app.handspan.android.handspan
+import app.handspan.core.ClipboardHistory
 import app.handspan.core.HostPairing
 import app.handspan.core.PhoneClient
 import app.handspan.core.TransferProgress
@@ -179,6 +186,9 @@ private fun HomeScreen(status: PhoneClient.Status, onPairAnother: () -> Unit) {
     val sync by h.syncEnabled.collectAsState()
     val transfers by h.transfers.collectAsState()
     val received by h.received.collectAsState()
+    val history by h.history.collectAsState()
+    var historyExpanded by remember { mutableStateOf(false) }
+    var historyQuery by remember { mutableStateOf("") }
     val offers by h.offers.collectAsState()
     var confirmUnpair by remember { mutableStateOf<HostPairing?>(null) }
     var composeText by remember { mutableStateOf(false) }
@@ -284,6 +294,40 @@ private fun HomeScreen(status: PhoneClient.Status, onPairAnother: () -> Unit) {
                 item { SectionTitle("From your Mac") }
                 items(received, key = { it.id }) { ReceivedRow(it) }
             }
+            if (history.entries.isNotEmpty()) {
+                val shown = if (historyExpanded) history.visible(historyQuery) else history.visible().take(HISTORY_COLLAPSED)
+                item(key = "history-title") {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                        SectionTitle("Clipboard history", Modifier.weight(1f))
+                        if (historyExpanded) TextButton(onClick = h::clearHistory) { Text("Clear") }
+                    }
+                }
+                if (historyExpanded) item(key = "history-search") {
+                    OutlinedTextField(
+                        value = historyQuery,
+                        onValueChange = { historyQuery = it },
+                        placeholder = { Text("Search") },
+                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                items(shown, key = { "history-" + it.id }) { HistoryRow(it) }
+                if (historyExpanded && shown.isEmpty()) item(key = "history-empty") {
+                    Text("No matches", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                item(key = "history-toggle") {
+                    TextButton(onClick = { historyExpanded = !historyExpanded; historyQuery = "" }) {
+                        Text(
+                            when {
+                                historyExpanded -> "Show less"
+                                history.entries.size > HISTORY_COLLAPSED -> "Show all ${history.entries.size}"
+                                else -> "Search or clear"
+                            },
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -348,8 +392,52 @@ private fun MacRow(mac: HostPairing, connectedHostId: String?, status: PhoneClie
 }
 
 @Composable
-private fun SectionTitle(text: String) {
-    Text(text, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
+private fun SectionTitle(text: String, modifier: Modifier = Modifier) {
+    Text(text, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = modifier.padding(top = 8.dp))
+}
+
+private const val HISTORY_COLLAPSED = 5
+
+/** A clipboard history entry: tap to copy it again, pin it, or delete it from the menu. */
+@Composable
+private fun HistoryRow(entry: ClipboardHistory.Entry) {
+    val context = LocalContext.current
+    val h = context.handspan
+    var menu by remember { mutableStateOf(false) }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth().clickable { h.recopy(entry) },
+    ) {
+        Icon(
+            if (entry.source == null) Icons.Default.PhoneAndroid else Icons.Default.Computer,
+            contentDescription = if (entry.source == null) "Copied on this phone" else "From ${entry.source}",
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(entry.text.replace('\n', ' '), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                (entry.source ?: "This phone") + " · " +
+                    DateUtils.getRelativeTimeSpanString(entry.time, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        IconButton(onClick = { h.togglePin(entry) }) {
+            Icon(
+                if (entry.pinned) Icons.Default.PushPin else Icons.Outlined.PushPin,
+                contentDescription = if (entry.pinned) "Unpin" else "Pin",
+                tint = if (entry.pinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Box {
+            IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, contentDescription = "More options") }
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                DropdownMenuItem(text = { Text("Copy") }, onClick = { menu = false; h.recopy(entry) })
+                DropdownMenuItem(text = { Text("Delete") }, onClick = { menu = false; h.removeFromHistory(entry) })
+            }
+        }
+    }
 }
 
 @Composable
@@ -387,20 +475,18 @@ private fun ReceivedRow(item: Received) {
             Received.Kind.LINK -> Icons.Default.Link
             Received.Kind.TEXT -> Icons.AutoMirrored.Filled.Notes
             Received.Kind.FILE -> Icons.Default.Description
-            Received.Kind.CLIPBOARD -> Icons.Default.ContentCopy
         }
         Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.width(12.dp))
         Text(item.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         when (item.kind) {
             Received.Kind.LINK -> TextButton(onClick = { open(Intent(Intent.ACTION_VIEW, Uri.parse(item.text.trim()))) }) { Text("Open") }
-            Received.Kind.TEXT -> TextButton(onClick = { context.handspan.copyToClipboard(item.text) }) { Text("Copy") }
+            Received.Kind.TEXT -> TextButton(onClick = { context.handspan.copyText(item.text) }) { Text("Copy") }
             Received.Kind.FILE -> item.file?.let { f ->
                 TextButton(onClick = {
                     open(Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse(f.location), f.mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
                 }) { Text("Open") }
             }
-            Received.Kind.CLIPBOARD -> Text("Copied", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

@@ -8,6 +8,7 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import app.handspan.core.ClipboardHistory
 import app.handspan.core.HostPairing
 import app.handspan.core.ItemKind
 import app.handspan.core.Offer
@@ -39,9 +40,9 @@ class HandspanApp : Application() {
 
 val Context.handspan: Handspan get() = (applicationContext as HandspanApp).handspan
 
-/** Something that arrived from the Mac, shown on the home screen. */
+/** Something the Mac sent, shown on the home screen. Clipboard syncs go to the clipboard history instead. */
 data class Received(val id: String = UUID.randomUUID().toString(), val kind: Kind, val text: String, val file: ReceivedFile? = null) {
-    enum class Kind { TEXT, LINK, FILE, CLIPBOARD }
+    enum class Kind { TEXT, LINK, FILE }
 }
 
 data class PendingOffer(val offer: Offer, val decide: (Boolean) -> Unit) {
@@ -79,6 +80,9 @@ class Handspan(private val app: Application) {
     val transfers: StateFlow<List<TransferProgress>> = _transfers.asStateFlow()
     private val _received = MutableStateFlow<List<Received>>(emptyList())
     val received: StateFlow<List<Received>> = _received.asStateFlow()
+    /** In memory only: cleared when the process ends. */
+    private val _history = MutableStateFlow(ClipboardHistory())
+    val history: StateFlow<ClipboardHistory> = _history.asStateFlow()
     private val _offers = MutableStateFlow<List<PendingOffer>>(emptyList())
     val offers: StateFlow<List<PendingOffer>> = _offers.asStateFlow()
     private val _syncEnabled = MutableStateFlow(prefs.getBoolean("sync", true))
@@ -160,11 +164,15 @@ class Handspan(private val app: Application) {
         client.setClipboardSync(enabled)
     }
 
-    /** Automatic path: called while Handspan has focus and the clipboard changed. */
-    fun clipboardChanged(text: String) = client.localClipboardChanged(text)
+    /** Automatic path: called while Handspan has focus and the clipboard changed. Syncs only if sync is on. */
+    fun clipboardChanged(text: String) {
+        record(text, source = null)
+        client.localClipboardChanged(text)
+    }
 
     /** Explicit "Send clipboard" (tile, notification, button): sends even if sync is paused. */
     fun sendClipboard(text: String): Boolean {
+        record(text, source = null)
         if (_status.value != PhoneClient.Status.CONNECTED) return false
         client.localClipboardChanged(text, force = true)
         return true
@@ -195,6 +203,28 @@ class Handspan(private val app: Application) {
     fun copyToClipboard(text: String) {
         // Writing is allowed from the background; only reads are restricted.
         clipboard.setPrimaryClip(ClipData.newPlainText(CLIP_LABEL, text))
+    }
+
+    /** Copies text the Mac sent (a "Copy" button) and records it in the history. */
+    fun copyText(text: String) {
+        copyToClipboard(text)
+        record(text, source = null)
+    }
+
+    /** Puts a history entry back on the clipboard and syncs it like a normal copy. */
+    fun recopy(entry: ClipboardHistory.Entry) {
+        copyToClipboard(entry.text)
+        _history.update { it.add(entry.text, entry.source) }
+        client.localClipboardChanged(entry.text)
+    }
+
+    fun togglePin(entry: ClipboardHistory.Entry) = _history.update { it.togglePin(entry.id) }
+    fun removeFromHistory(entry: ClipboardHistory.Entry) = _history.update { it.remove(entry.id) }
+    fun clearHistory() = _history.update { it.clear() }
+
+    /** Skips a repeat of the newest entry: the app re-reads the clipboard every time it regains focus. */
+    private fun record(text: String, source: String?) {
+        _history.update { h -> if (h.entries.firstOrNull()?.text == text) h else h.add(text, source) }
     }
 
     /** True if the current clip was written by us (so we don't send it back). */
@@ -247,7 +277,7 @@ class Handspan(private val app: Application) {
 
         override fun onClipboard(text: String) = ui {
             copyToClipboard(text)
-            addReceived(Received(kind = Received.Kind.CLIPBOARD, text = text))
+            _history.update { it.add(text, _hostName.value ?: "Mac") }
         }
 
         override fun onItems(items: List<OfferItem>) = ui {

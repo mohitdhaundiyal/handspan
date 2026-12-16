@@ -53,7 +53,7 @@ class HandspanService : Service(), Handspan.Notifier {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_ACCEPT, ACTION_DECLINE -> intent.getStringExtra(EXTRA_XFER)?.let { handspan.answer(it, intent.action == ACTION_ACCEPT) }
-            ACTION_COPY -> intent.getStringExtra(EXTRA_TEXT)?.let(handspan::copyToClipboard)
+            ACTION_COPY -> intent.getStringExtra(EXTRA_TEXT)?.let(handspan::copyText)
             ACTION_SEND_URIS -> intent.clipData?.let { clip -> handspan.sendUris((0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri }) }
         }
         if (!handspan.isPaired && !handspan.pairingInProgress.value) stopSelf()
@@ -102,7 +102,6 @@ class HandspanService : Service(), Handspan.Notifier {
             .setSmallIcon(R.drawable.ic_tile)
             .setAutoCancel(true)
         when (item.kind) {
-            Received.Kind.CLIPBOARD -> return // Android shows its own "copied" confirmation.
             Received.Kind.LINK -> builder
                 .setContentTitle("Link from $from")
                 .setContentText(item.text)

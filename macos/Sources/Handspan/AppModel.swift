@@ -4,9 +4,9 @@ import HandspanCore
 import ServiceManagement
 import UserNotifications
 
-/// Something that arrived from a device, shown under "Recent".
+/// Something sent from a device, shown under "Recent". Clipboard syncs go to the clipboard history instead.
 struct RecentItem: Identifiable {
-    enum Kind { case text(String), link(URL), file(URL), clipboard(String) }
+    enum Kind { case text(String), link(URL), file(URL) }
     let id = UUID()
     let kind: Kind
     let from: String
@@ -17,6 +17,9 @@ struct RecentItem: Identifiable {
 final class AppModel: ObservableObject, HostDelegate {
     @Published private(set) var snapshot = HostService.Snapshot()
     @Published private(set) var recent: [RecentItem] = []
+    @Published private(set) var history = ClipboardHistory()
+    @Published var historyQuery = ""
+    @Published var historyExpanded = false
     @Published private(set) var pairingQR: NSImage?
     @Published private(set) var lastPairing: (name: String, code: String)?
     @Published private(set) var startupError: String?
@@ -44,7 +47,10 @@ final class AppModel: ObservableObject, HostDelegate {
             startupError = "Could not load this Mac's identity: \(error)"
         }
         observeAccountSwitches()
-        watcher.onText = { [weak self] text in self?.host?.localClipboardChanged(text) }
+        watcher.onText = { [weak self] text in
+            self?.history.add(text, source: nil)
+            self?.host?.localClipboardChanged(text)
+        }
         watcher.start(interval: 2)
         if Bundle.main.bundleIdentifier != nil {
             UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
@@ -88,7 +94,23 @@ final class AppModel: ObservableObject, HostDelegate {
         host?.sendText(text, to: deviceId)
     }
 
-    func copy(_ text: String) { watcher.write(text) }
+    func copy(_ text: String) {
+        watcher.write(text)
+        history.add(text, source: nil)
+    }
+
+    // MARK: Clipboard history
+
+    /// Puts a history entry back on the clipboard and syncs it like a normal copy.
+    func recopy(_ entry: ClipboardHistory.Entry) {
+        watcher.write(entry.text)
+        history.add(entry.text, source: entry.source)
+        host?.localClipboardChanged(entry.text)
+    }
+
+    func togglePin(_ entry: ClipboardHistory.Entry) { history.togglePin(entry.id) }
+    func removeFromHistory(_ entry: ClipboardHistory.Entry) { history.remove(entry.id) }
+    func clearHistory() { history.clear() }
 
     func setLaunchAtLogin(_ on: Bool) {
         do {
@@ -123,7 +145,7 @@ final class AppModel: ObservableObject, HostDelegate {
     nonisolated func hostDidReceiveClipboard(_ text: String, from device: PairedDevice) {
         MainActor.assumeIsolated {
             watcher.write(text)
-            add(RecentItem(kind: .clipboard(text), from: device.name))
+            history.add(text, source: device.name)
         }
     }
 
