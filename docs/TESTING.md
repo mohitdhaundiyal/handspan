@@ -56,6 +56,7 @@ echo suspend >> /tmp/b.cmd; echo resume >> /tmp/a.cmd   # switch back: the phone
 - [ ] Copy on the Mac → it's on the phone's clipboard within about a second (Android shows its own "copied" toast).
 - [ ] Copy on the phone with Handspan open → it's on the Mac. With Handspan closed, the tile or notification **Send clipboard** sends it.
 - [ ] Copy a password from a password manager on the Mac → it is **not** sent.
+- [ ] Clipboard history: copies on each side and clips from the other device show up, newest first, with where they came from. Tapping one copies it again and syncs it; pin, delete, search and **Clear** (keeps pinned) work. Quitting the app empties it.
 - [ ] Turn clipboard sync off on either side → nothing syncs automatically, and explicit sends still work.
 - [ ] Share a photo from the Gallery → **Send to Mac** → a prompt on the Mac → the file is in `~/Downloads/Handspan`.
 - [ ] Mac **Send files…** → a prompt on the phone (dialog or notification) → the file is in `Download/Handspan`.

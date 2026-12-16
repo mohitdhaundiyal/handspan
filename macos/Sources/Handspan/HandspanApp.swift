@@ -38,6 +38,7 @@ struct MenuPanel: View {
             devices
             if !model.snapshot.transfers.isEmpty { transfers }
             if !model.recent.isEmpty { recent }
+            if !model.history.entries.isEmpty { ClipboardHistoryView() }
             Divider()
             footer
         }
@@ -239,10 +240,6 @@ struct RecentRow: View {
                 Text(text).lineLimit(1)
                 Spacer()
                 Button("Copy") { model.copy(text) }.buttonStyle(.borderless)
-            case let .clipboard(text):
-                Image(systemName: "doc.on.clipboard")
-                Text(text).lineLimit(1).foregroundStyle(.secondary)
-                Spacer()
             case let .file(url):
                 Image(systemName: "doc")
                 Text(url.lastPathComponent).lineLimit(1).truncationMode(.middle)
@@ -252,5 +249,101 @@ struct RecentRow: View {
         }
         .font(.callout)
         .help("From \(item.from)")
+    }
+}
+
+struct ClipboardHistoryView: View {
+    @EnvironmentObject var model: AppModel
+    private static let collapsedCount = 3
+    private static let rowHeight: CGFloat = 24
+
+    var body: some View {
+        let all = model.history.visible(matching: model.historyExpanded ? model.historyQuery : "")
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Button {
+                    model.historyExpanded.toggle()
+                    if !model.historyExpanded { model.historyQuery = "" }
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: model.historyExpanded ? "chevron.down" : "chevron.right")
+                            .font(.caption2)
+                        Text("Clipboard history")
+                        Text("\(model.history.entries.count)").foregroundStyle(.tertiary)
+                    }
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                Spacer()
+                if model.historyExpanded {
+                    Button("Clear") { model.clearHistory() }
+                        .buttonStyle(.borderless)
+                        .font(.caption)
+                        .help("Remove every item except pinned ones")
+                }
+            }
+            if model.historyExpanded {
+                TextField("Search", text: $model.historyQuery)
+                    .textFieldStyle(.roundedBorder)
+                    .controlSize(.small)
+                if all.isEmpty {
+                    Text("No matches").font(.caption).foregroundStyle(.secondary)
+                } else {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 0) {
+                            ForEach(all) { HistoryRow(entry: $0) }
+                        }
+                    }
+                    .frame(height: min(CGFloat(all.count) * Self.rowHeight, 264))
+                }
+            } else {
+                ForEach(all.prefix(Self.collapsedCount)) { HistoryRow(entry: $0) }
+            }
+        }
+    }
+}
+
+struct HistoryRow: View {
+    @EnvironmentObject var model: AppModel
+    let entry: ClipboardHistory.Entry
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Button { model.recopy(entry) } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: entry.source == nil ? "laptopcomputer" : "iphone")
+                        .foregroundStyle(.secondary)
+                        .frame(width: 16)
+                    Text(entry.text.replacingOccurrences(of: "\n", with: " "))
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                    Spacer(minLength: 4)
+                    Text(entry.date, style: .relative)
+                        .font(.caption2)
+                        .foregroundStyle(.tertiary)
+                        .lineLimit(1)
+                        .fixedSize()
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("Click to copy · " + (entry.source.map { "From \($0)" } ?? "Copied on this Mac"))
+            Button { model.togglePin(entry) } label: {
+                Image(systemName: entry.pinned ? "pin.fill" : "pin")
+                    .foregroundStyle(entry.pinned ? Color.accentColor : .secondary)
+            }
+            .buttonStyle(.borderless)
+            .help(entry.pinned ? "Unpin" : "Pin")
+        }
+        .font(.callout)
+        .frame(height: 24)
+        .contextMenu {
+            Button("Copy") { model.recopy(entry) }
+            Button(entry.pinned ? "Unpin" : "Pin") { model.togglePin(entry) }
+            Divider()
+            Button("Delete") { model.removeFromHistory(entry) }
+        }
     }
 }

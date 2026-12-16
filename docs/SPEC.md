@@ -125,6 +125,18 @@ The authoritative definition is [`PROTOCOL.md`](PROTOCOL.md). In summary:
   it applied and the last text it sent, and ignores matches.
 - Both sides have a **pause sync** toggle. Sync is on by default after pairing.
 
+### 5.3 Clipboard history
+- Each app keeps the last **50** clipboard texts in memory, newest first, with pinned ones kept
+  on top. It is cleared when the app quits, and nothing is written to disk.
+- It lists local copies (on the Mac every reported copy, password-manager items excluded; on
+  Android what the app can read: copies made while Handspan is focused and explicit **Send
+  clipboard**) and clips received from the other device, marked with where each came from.
+- It is recorded even while sync is off. Copying a listed text again moves it to the top.
+- Picking an entry puts it back on the clipboard and syncs it like a normal copy. Entries can be
+  pinned (pinned ones are never evicted), deleted, searched, and cleared (pinned ones are kept).
+- Received clips are no longer listed under "Recent"/"From your Mac". Those lists keep files,
+  links and text sent with **Send**.
+
 ## 6. Sending files, links and text
 
 - **Mac:** drag files onto the menu-bar icon, **Send files…** in the menu, or the Services or
@@ -154,12 +166,14 @@ The authoritative definition is [`PROTOCOL.md`](PROTOCOL.md). In summary:
   - Clipboard sync toggle.
   - Send files…
   - Recent items (last 10).
+  - Clipboard history (§5.3): the newest 3, expandable to search, clear and scroll through all.
   - Pair new device…
   - Settings (name, download folder, launch at login with `SMAppService`, auto-accept).
   - Quit
 - **Android:**
   - Home: device card with status, sync toggle and a "Send clipboard" button.
   - Recent transfers.
+  - Clipboard history (§5.3): the newest 5, expandable to search and clear.
   - Pair (scanner).
   - Settings.
   - Also: Quick Settings tile, share target and a persistent notification.
