@@ -27,8 +27,8 @@ android {
         minSdk = 29
         // Target 37 also requires requesting Android 17's local-network permission.
         targetSdk = 36
-        versionCode = 3
-        versionName = "1.1.0"
+        versionCode = 4
+        versionName = "1.2.0"
         resValue("string", "privacy_policy_url", privacyPolicyUrl)
     }
 
